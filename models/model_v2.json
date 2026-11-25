@@ -1,0 +1,5 @@
+{
+  "version": "v2",
+  "threshold": 0.2,
+  "val_roc_auc": 0.9719
+}

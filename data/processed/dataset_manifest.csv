@@ -1,0 +1,7 @@
+file,rows,churn,sha256
+data/raw/E-Commerce_Churn_Data.csv,5630,948,05733bbe34d12df3
+data/raw/train_base.csv,3378,569,3e8371fa8c79100c
+data/incoming/batch_01.csv,563,97,580540f814466a73
+data/incoming/batch_02.csv,563,90,40515909ed9536ea
+data/incoming/batch_03.csv,563,101,417a462e5ccd22f9
+data/incoming/batch_04.csv,563,153,f45aa384effc2bce
