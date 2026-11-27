@@ -22,8 +22,11 @@ def save_section3_figures(X_train: pd.DataFrame, y_train: pd.Series, cv, exp_df:
     Path("figures").mkdir(parents=True, exist_ok=True)
 
     # Рисунок 3.1 — Влияние параметра C (L1 и L2)
+    # Рисунок 3.1 — Регуляризация L1 и L2
     cs = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0]
     auc_l2, auc_l1, nnz_l1 = [], [], []
+    n_total_features = None
+
     for c in cs:
         m_l2 = make_pipeline(LogisticRegression(C=c, max_iter=2000, random_state=42))
         auc_l2.append(float(cross_val_score(m_l2, X_train, y_train, cv=cv, scoring="roc_auc").mean()))
@@ -34,6 +37,8 @@ def save_section3_figures(X_train: pd.DataFrame, y_train: pd.Series, cv, exp_df:
         auc_l1.append(float(cross_val_score(m_l1, X_train, y_train, cv=cv, scoring="roc_auc").mean()))
         m_l1.fit(X_train, y_train)
         coef = m_l1.named_steps["model"].coef_.ravel()
+        if n_total_features is None:
+            n_total_features = int(coef.size)
         nnz_l1.append(int(np.sum(np.abs(coef) > 1e-5)))
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.0, 4.4))
@@ -47,8 +52,11 @@ def save_section3_figures(X_train: pd.DataFrame, y_train: pd.Series, cv, exp_df:
     ax1.legend()
 
     ax2.plot(cs, nnz_l1, marker="o", color="#D95F43", lw=2.0, label="L1 (Lasso)")
+    if n_total_features is not None:
+        ax2.axhline(n_total_features, color="#4A7BB7", ls="--", lw=1.8,
+                    label=f"L2 (Ridge, все {n_total_features} призн.)")
     ax2.set_xscale("log")
-    ax2.set_title("б) Отбор признаков при регуляризации L1")
+    ax2.set_title("б) Отбор признаков при регуляризации")
     ax2.set_xlabel("Параметр C (обратная сила регуляризации)")
     ax2.set_ylabel("Число ненулевых коэффициентов, шт.")
     ax2.grid(True, ls="--", alpha=0.5)
