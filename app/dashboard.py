@@ -119,29 +119,32 @@ def render_dashboard() -> None:
 
     # Два графика рядом как на втором скриншоте
     col_left, col_right = st.columns(2)
-
     with col_left:
         fig1, ax1 = plt.subplots(figsize=(6, 3.2))
         if "risk_share" in hist.columns:
-            ax1.plot(hist["batch"], hist["risk_share"] * 100, marker="o", label="Доля в зоне риска, %")
+            ax1.plot(hist["batch"], hist["risk_share"] * 100, marker="o", color="#6A1B9A", lw=2.2,
+                     label="Доля в зоне риска, %")
         if "actual_churn" in hist.columns:
-            ax1.plot(hist["batch"], hist["actual_churn"] * 100, marker="s", label="Фактический отток, %")
-        ax1.set_title("Динамика оттока и доли риска по порциям")
+            ax1.plot(hist["batch"], hist["actual_churn"] * 100, marker="s", color="#EC407A", lw=2.2,
+                     label="Фактический отток, %")
+        ax1.set_title("Динамика оттока и доли риска по порциям", color="#4A148C")
         ax1.set_ylabel("Доля клиентов, %")
-        ax1.grid(True, linestyle="--", alpha=0.5)
+        ax1.grid(True, ls="--", alpha=0.35, color="#CE93D8")
         ax1.legend()
         st.pyplot(fig1)
 
     with col_right:
         fig2, ax2 = plt.subplots(figsize=(6, 3.2))
         if "psi_cashback" in hist.columns:
-            ax2.plot(hist["batch"], hist["psi_cashback"], marker="o", label="PSI: CashbackAmount")
+            ax2.plot(hist["batch"], hist["psi_cashback"], marker="o", color="#7B1FA2", lw=2.2,
+                     label="PSI: CashbackAmount")
         if "psi_last_order" in hist.columns:
-            ax2.plot(hist["batch"], hist["psi_last_order"], marker="s", label="PSI: DaySinceLastOrder")
-        ax2.axhline(0.25, color="red", linestyle="--", label="Порог переобучения (0,25)")
-        ax2.set_title("Мониторинг стабильности данных (PSI)")
+            ax2.plot(hist["batch"], hist["psi_last_order"], marker="s", color="#F06292", lw=2.2,
+                     label="PSI: DaySinceLastOrder")
+        ax2.axhline(0.25, color="#AD1457", linestyle="--", lw=1.6, label="Порог переобучения (0,25)")
+        ax2.set_title("Мониторинг стабильности данных (PSI)", color="#4A148C")
         ax2.set_ylabel("Значение PSI")
-        ax2.grid(True, linestyle="--", alpha=0.5)
+        ax2.grid(True, ls="--", alpha=0.35, color="#CE93D8")
         ax2.legend()
         st.pyplot(fig2)
 

@@ -1,5 +1,6 @@
 from pathlib import Path
 import sqlite3
+from typing import Optional
 import pandas as pd
 
 SCHEMA_SQL = """
@@ -31,7 +32,7 @@ def connect_db(db_path: str = "data/churn_system.db") -> sqlite3.Connection:
     return con
 
 
-def load_previous_batch_df(incoming_dir: str, current_batch: str) -> pd.DataFrame | None:
+def load_previous_batch_df(incoming_dir: str, current_batch: str) -> Optional[pd.DataFrame]:
     """Возвращает DataFrame предыдущего батча (если он существует в incoming_dir)."""
     files = sorted(Path(incoming_dir).glob("batch_*.csv"))
     prev_path = None

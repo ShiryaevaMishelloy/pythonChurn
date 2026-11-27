@@ -1,13 +1,16 @@
 import json
 import sys
 from pathlib import Path
+from typing import Dict, Optional, Tuple
+
 import joblib
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.metrics import recall_score, roc_auc_score
+from sklearn.metrics import average_precision_score, recall_score, roc_auc_score
+
 from src.features import clip_extremes, compute_psi
 from src.quality_storage import check_quality, connect_db, load_previous_batch_df
-from typing import Dict, Optional, Tuple
 
 
 def load_active_model():
@@ -26,7 +29,6 @@ def evaluate_status(
     roc_auc_val: Optional[float],
     calibration_gap: Optional[float],
 ) -> Tuple[str, float]:
-
     """
     Возвращает (status_label, retrain_flag):
       retrain_flag = 1.0 — требуется переобучение (сильный сдвиг + просадка качества/калибровки)
@@ -47,6 +49,57 @@ def evaluate_status(
     return "OK", 0.0
 
 
+def save_fig_4_5(con) -> None:
+    raw_hist = pd.read_sql("SELECT * FROM metrics_history", con)
+    if raw_hist.empty:
+        return
+
+    hist = (
+        raw_hist.pivot(index="batch", columns="metric", values="value")
+        .reset_index()
+        .sort_values("batch")
+        .reset_index(drop=True)
+    )
+    Path("figures").mkdir(parents=True, exist_ok=True)
+    labels = [f"{b}\n(Месяц {i + 1})" for i, b in enumerate(hist["batch"])]
+    x = np.arange(len(hist))
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 4.4))
+
+    if "roc_auc" in hist.columns:
+        ax1.plot(x, hist["roc_auc"], marker="o", color="#3B69B1", lw=2.0, label="ROC-AUC")
+    if "pr_auc" in hist.columns:
+        ax1.plot(x, hist["pr_auc"], marker="s", color="#D95F43", lw=2.0, label="PR-AUC")
+    if "recall" in hist.columns:
+        ax1.plot(x, hist["recall"], marker="^", color="#1E8449", lw=2.0, label="Полнота (порог 0,20)")
+    ax1.axhline(0.80, color="red", ls=":", lw=1.4, label="Порог приемки (0,80)")
+    ax1.set_title("а) Качество модели v1 на новых порциях данных")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels)
+    ax1.set_ylabel("Значение метрики")
+    ax1.set_ylim(0.55, 1.03)
+    ax1.grid(True, ls="--", alpha=0.5)
+    ax1.legend(loc="lower left", fontsize=8.5)
+
+    w = 0.36
+    if "psi_cashback" in hist.columns:
+        ax2.bar(x - w / 2, hist["psi_cashback"], width=w, color="#4A7BB7", edgecolor="black", label="PSI: CashbackAmount")
+    if "psi_last_order" in hist.columns:
+        ax2.bar(x + w / 2, hist["psi_last_order"], width=w, color="#D95F43", edgecolor="black", label="PSI: DaySinceLastOrder")
+    ax2.axhline(0.10, color="gray", ls=":", lw=1.3, label="Умеренный сдвиг (0,10)")
+    ax2.axhline(0.25, color="red", ls="--", lw=1.6, label="Критический сдвиг (0,25)")
+    ax2.set_title("б) Дрейф ключевых признаков по порциям")
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(labels)
+    ax2.set_ylabel("Индекс стабильности (PSI)")
+    ax2.grid(True, ls="--", alpha=0.5)
+    ax2.legend(loc="upper left", fontsize=8.5)
+
+    plt.tight_layout()
+    fig.savefig("figures/fig_4_5_batches_drift.png", dpi=300, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def process_batch(csv_path: str) -> dict:
     con = connect_db()
     batch_path = Path(csv_path)
@@ -57,7 +110,7 @@ def process_batch(csv_path: str) -> dict:
     if not rep["ok"]:
         con.execute(
             "INSERT INTO runs(batch,status,rows,message) VALUES (?,?,?,?)",
-            (batch, "rejected", len(raw), rep["failed_rules"])
+            (batch, "rejected", len(raw), rep["failed_rules"]),
         )
         con.commit()
         return {"batch": batch, "status": "rejected", "reason": rep["failed_rules"]}
@@ -83,7 +136,7 @@ def process_batch(csv_path: str) -> dict:
         psi_prev_max = 0.0
 
     expected_rate = float(proba.mean())
-    metrics: dict[str, float] = {
+    metrics: Dict[str, float] = {
         "risk_share": float((proba >= t).mean()),
         "expected_churn": float(proba.sum()),
         "revenue_risk": float(np.sum(proba * raw_clean["CashbackAmount"].fillna(163.0) * 10.0)),
@@ -105,6 +158,7 @@ def process_batch(csv_path: str) -> dict:
 
         metrics["actual_churn"] = actual_churn_val
         metrics["roc_auc"] = roc_auc_val
+        metrics["pr_auc"] = float(average_precision_score(raw["Churn"], proba))
         metrics["recall"] = recall_val
         metrics["calibration_gap"] = calibration_gap
 
@@ -120,7 +174,7 @@ def process_batch(csv_path: str) -> dict:
     for cid, p_val in zip(raw["CustomerID"], proba):
         con.execute(
             "INSERT OR REPLACE INTO predictions VALUES (?,?,?,?,?)",
-            (batch, int(cid), float(p_val), int(p_val >= t), info["version"])
+            (batch, int(cid), float(p_val), int(p_val >= t), info["version"]),
         )
     for k, v in metrics.items():
         con.execute("INSERT OR REPLACE INTO metrics_history VALUES (?,?,?)", (batch, k, float(v)))
@@ -128,6 +182,7 @@ def process_batch(csv_path: str) -> dict:
     run_msg = f"status={status_label}; model={info['version']}"
     con.execute("INSERT INTO runs(batch,status,rows,message) VALUES (?,?,?,?)", (batch, "ok", len(raw), run_msg))
     con.commit()
+    save_fig_4_5(con)
     return {"batch": batch, "status": "ok", "drift_status": status_label, **metrics}
 
 
