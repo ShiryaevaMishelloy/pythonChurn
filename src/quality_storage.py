@@ -1,3 +1,4 @@
+from pathlib import Path
 import sqlite3
 import pandas as pd
 
@@ -22,9 +23,25 @@ CREATE TABLE IF NOT EXISTS runs (
 
 
 def connect_db(db_path: str = "data/churn_system.db") -> sqlite3.Connection:
-    con = sqlite3.connect(db_path)
+    path_obj = Path(db_path)
+    if path_obj.parent != Path("."):
+        path_obj.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(path_obj))
     con.executescript(SCHEMA_SQL)
     return con
+
+
+def load_previous_batch_df(incoming_dir: str, current_batch: str) -> pd.DataFrame | None:
+    """Возвращает DataFrame предыдущего батча (если он существует в incoming_dir)."""
+    files = sorted(Path(incoming_dir).glob("batch_*.csv"))
+    prev_path = None
+    for f in files:
+        if f.stem == current_batch:
+            break
+        prev_path = f
+    if prev_path is None or not prev_path.exists():
+        return None
+    return pd.read_csv(prev_path)
 
 
 def check_quality(df: pd.DataFrame) -> dict:

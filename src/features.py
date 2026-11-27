@@ -65,6 +65,33 @@ class ChurnFeatureEngineer(BaseEstimator, TransformerMixin):
         return df
 
 
+def clip_extremes(df: pd.DataFrame, lower_q: float = 0.01, upper_q: float = 0.99) -> pd.DataFrame:
+    """Ограничивает выбросы числовых признаков по квантилям, чтобы снизить шум при дрейфе."""
+    out = df.copy()
+    for col in ["CashbackAmount", "DaySinceLastOrder", "Tenure", "OrderCount"]:
+        if col in out.columns:
+            s = pd.to_numeric(out[col], errors="coerce")
+            valid = s.dropna()
+            if not valid.empty:
+                low, high = np.percentile(valid, [lower_q * 100, upper_q * 100])
+                out[col] = s.clip(lower=float(low), upper=float(high))
+    return out
+
+
+def compute_psi(expected: pd.Series, actual: pd.Series, bins: int = 10) -> float:
+    """Считает PSI между эталонной и текущей выборкой."""
+    e_c = pd.to_numeric(expected, errors="coerce").dropna()
+    a_c = pd.to_numeric(actual, errors="coerce").dropna()
+    if e_c.empty or a_c.empty:
+        return 0.0
+    bp = np.unique(np.percentile(e_c, np.linspace(0, 100, bins + 1)))
+    if len(bp) < 2:
+        return 0.0
+    exp_p = np.clip(np.histogram(e_c, bp)[0] / len(e_c), 1e-4, 1.0)
+    act_p = np.clip(np.histogram(a_c, bp)[0] / len(a_c), 1e-4, 1.0)
+    return float(np.sum((exp_p - act_p) * np.log(exp_p / act_p)))
+
+
 def make_pipeline(model, use_new_features: bool = True) -> Pipeline:
     num_c = BASE_NUM + NEW_NUM if use_new_features else BASE_NUM
     cat_c = BASE_CAT + NEW_CAT if use_new_features else BASE_CAT
